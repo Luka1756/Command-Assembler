@@ -70,7 +70,10 @@ One command per line. Blank lines and lines starting with `#` are ignored (so `.
 | Profile | Channel | Notes |
 | --- | --- | --- |
 | `26.3+` | Release | Verified against the reference screenshot. |
+| `26.2` | Release | Writes `BlockState` as an object (`{Name:…}`, with `Properties` when a block needs them) instead of the compact form. Built from the official 26.3 Snapshot 7 notes. **Not tested in game.** |
 | `26.4 Snapshot 4` (`26.4-snapshot-4`) | Snapshot | Reuses the `26.3+` syntax. The official snapshot notes and the wiki list no change to the falling-block, `summon`, `setblock` or `fill` syntax used here. **Not tested in game.** Snapshots can change before release, and I did not find Mojang or the wiki calling Snapshot 4 the final snapshot, so the app does not say that. |
+
+**What differs in 26.2:** 26.3 Snapshot 7 renamed the Block State fields (`Name` → `id`, `Properties` → `properties`) and added the compact form that names a block's default state directly. So for 26.2 the summon is `{BlockState:{Name:redstone_block},Passengers:[{id:falling_block,BlockState:{Name:activator_rail}},…]}` instead of `{BlockState:redstone_block,…}`. Entity ids (`id:falling_block`, `id:command_block_minecart`) and the `Command` fields are the same in both. The machine's blocks are used in their default state, so no `Properties` are emitted; `profiles.js` has a writer for each form (`objectBlockState` and `compactBlockState`) that does emit them when given properties.
 
 The version picker groups profiles by channel, and the selected profile is the one the generator uses. Adding another profile means one entry in `profiles.js` plus a test.
 
@@ -134,6 +137,7 @@ Browse and search shared structures and scripts, and open them in the editor. Th
 | Output structure and exact text for `26.3+`, spawn height 1, self-cleaning on | **Verified** against the reference screenshot (including its 382-character count) |
 | Character limit 32,500 and chain-block budget 65,536 | Labels **verified** from the screenshot; their meaning (command-block text limit, default `maxCommandChainLength`) is my reading |
 | "Max Edited Command Block Length: 65,535" | Shown as requested. 65,535 matches the NBT string limit in bytes; **not documented** as a command-block limit and not enforced |
+| `26.2` profile (`Name` / `Properties` block states) | Field names **checked against the official 26.3 Snapshot 7 notes** (the release that renamed them); output text covered by automated tests; **not tested in game**. Which older versions besides 26.2 share this syntax is not verified |
 | `26.4-snapshot-4` profile id and syntax | Id and the absence of relevant syntax changes **checked against official notes**; **not tested in game**; not confirmed as the final snapshot |
 | Command Reader | Behaviour covered by automated tests on pasted text; **not tested** against a real `/data get` in game |
 | Block placer geometry, priority rule, edits, history, command generation | Covered by automated tests, including a simulator that applies the generated commands to a block grid and compares it with the structure |

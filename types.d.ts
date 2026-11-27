@@ -1,5 +1,5 @@
 /** Minecraft version profiles the generator can target. Only verified profiles are listed. */
-export type VersionId = '26.3+' | '26.4-snapshot-4';
+export type VersionId = '26.2' | '26.3+' | '26.4-snapshot-4';
 
 /** Stable release or development snapshot. */
 export type VersionChannel = 'release' | 'snapshot';

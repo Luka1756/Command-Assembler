@@ -107,6 +107,16 @@ test('share: a setup using the 26.4 snapshot profile round-trips', () => {
   if (decoded.ok) assert.deepEqual(decoded.state, state);
 });
 
+test('share: a setup using the 26.2 profile round-trips', () => {
+  const state = { script: 'say old', settings: { version: '26.2', spawnHeight: 2, selfCleaning: false } };
+  const encoded = encodeSetup(state);
+  assert.equal(encoded.ok, true);
+  if (!encoded.ok) return;
+  const decoded = decodeSetup(encoded.payload);
+  assert.equal(decoded.ok, true);
+  if (decoded.ok) assert.deepEqual(decoded.state, state);
+});
+
 // ---------- compact (z1) links ----------
 import { COMPACT_PREFIX, MAX_DECOMPRESSED_BYTES, decodeAnySetup, encodeSetupCompact } from './share.js';
 

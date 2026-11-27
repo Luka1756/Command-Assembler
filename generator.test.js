@@ -4,7 +4,7 @@ import { escapeSnbtString } from './escape.js';
 import { parseScript } from './parse.js';
 import { generate } from './build.js';
 import { MAX_COMMAND_CHARS } from './limits.js';
-import { CHANNELS, PROFILES, PROFILE_LIST } from './profiles.js';
+import { CHANNELS, PROFILES, PROFILE_LIST, compactBlockState, objectBlockState } from './profiles.js';
 
 /** @type {import('./types').BuildSettings} */
 const DEFAULTS = { version: '26.3+', spawnHeight: 1, selfCleaning: true };
@@ -174,4 +174,57 @@ test('generate: output at the limit is accepted', () => {
   assert.equal(result.outputLength, MAX_COMMAND_CHARS);
   assert.equal(result.ok, true);
   assert.equal(generate(`say x${filler}x`, DEFAULTS).ok, false);
+});
+
+// ---------- 26.2 profile (BlockState objects: Name / Properties) ----------
+
+// 26.3 Snapshot 7 renamed Name -> id and Properties -> properties and added the compact form,
+// so 26.2 writes BlockState as {Name:...}. Entity ids stay `id`. Written from the release notes, not run in game.
+const REFERENCE_OUTPUT_26_2 =
+  'summon falling_block ~ ~1 ~ {BlockState:{Name:redstone_block},Passengers:[' +
+  '{id:falling_block,BlockState:{Name:activator_rail}},' +
+  '{id:command_block_minecart,Command:"say Hello, world!"},' +
+  '{id:command_block_minecart,Command:"setblock ~ ~1 ~ command_block{Command:\\\"fill ~ ~ ~ ~ ~-3 ~ air\\\",auto:1}"},' +
+  '{id:command_block_minecart,Command:"execute align xyz run kill @e[type=command_block_minecart,dy=0]"}]}';
+
+test('26.2: the summon writes BlockState as an object with Name, and entity ids keep `id`', () => {
+  const result = generate('say Hello, world!', { ...DEFAULTS, version: '26.2' });
+  assert.equal(result.ok, true);
+  assert.equal(result.profileId, '26.2');
+  assert.equal(result.output, REFERENCE_OUTPUT_26_2);
+  assert.ok(!result.output.includes('BlockState:redstone_block'), 'no compact form in 26.2');
+  assert.ok(!result.output.includes('BlockState:activator_rail'), 'no compact form in 26.2');
+  assert.ok(!/\b(Name|Properties):/.test(result.output.replace(/BlockState:\{Name:/g, '')), 'Name only appears inside BlockState');
+});
+
+test('26.2: only the block states differ from 26.3+; the commands and cleanup are identical', () => {
+  const old = generate('say a\nsay b', { ...DEFAULTS, version: '26.2' }).output;
+  const current = generate('say a\nsay b', DEFAULTS).output;
+  const normalise = (/** @type {string} */ out) =>
+    out.replace('BlockState:{Name:redstone_block}', 'BS').replace('BlockState:redstone_block', 'BS')
+      .replace('BlockState:{Name:activator_rail}', 'RAIL').replace('BlockState:activator_rail', 'RAIL');
+  assert.equal(normalise(old), normalise(current));
+  assert.equal(PROFILES['26.3+'].cleanupCommands, PROFILES['26.2'].cleanupCommands);
+});
+
+test('26.2: respects spawn height and self-cleaning, and the 26.3+ reference output is untouched', () => {
+  const { output } = generate('say x', { version: '26.2', spawnHeight: 7, selfCleaning: false });
+  assert.ok(output.startsWith('summon falling_block ~ ~7 ~ {BlockState:{Name:redstone_block},'));
+  assert.ok(!output.includes('setblock'));
+  assert.equal(generate('say Hello, world!', DEFAULTS).output, REFERENCE_OUTPUT);
+});
+
+test('26.2: is a release profile, listed with the releases, with a distinct label', () => {
+  assert.equal(PROFILES['26.2'].channel, 'release');
+  assert.notEqual(PROFILES['26.2'].label, PROFILES['26.3+'].label);
+  assert.equal(PROFILE_LIST[0].id, '26.3+', 'the default stays first');
+});
+
+test('block states: Name/Properties in the object form, id/properties in the compact form', () => {
+  assert.equal(objectBlockState('redstone_block'), '{Name:redstone_block}');
+  assert.equal(objectBlockState('activator_rail', { powered: 'true', shape: 'north_south' }),
+    '{Name:activator_rail,Properties:{powered:"true",shape:"north_south"}}');
+  assert.equal(objectBlockState('stone', {}), '{Name:stone}');
+  assert.equal(compactBlockState('redstone_block'), 'redstone_block');
+  assert.equal(compactBlockState('activator_rail', { powered: 'true' }), '{id:activator_rail,properties:{powered:"true"}}');
 });

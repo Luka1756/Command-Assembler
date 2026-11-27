@@ -53,13 +53,48 @@ const CLEANUP_KILL = 'execute align xyz run kill @e[type=command_block_minecart,
 const CLEANUP_COMMANDS = [CLEANUP_PLACE, CLEANUP_KILL];
 
 /**
- * The machine written with compact BlockState syntax (BlockState:redstone_block).
- * Verified against the reference output for 26.3+. Profiles that share this
- * syntax are created from here so they cannot drift apart by accident.
- * @param {{ id: VersionId, channel: VersionChannel, label: string, hint: string }} info
+ * Writes a block state as SNBT. Two forms exist, depending on the version:
+ *
+ *  - Compact (26.3 Snapshot 7 and later): `redstone_block` when the block has no properties, otherwise
+ *    `{id:redstone_block,properties:{...}}`. In that release `Name` became `id` and `Properties`
+ *    became `properties`.
+ *  - Object (26.2 and earlier): `{Name:redstone_block}` or `{Name:...,Properties:{...}}`.
+ *    The compact string form is not accepted there.
+ *
+ * Property values are written as strings, as block states store them. The machine's blocks
+ * (redstone_block, activator_rail) are used in their default state, so no properties are emitted today.
+ * @callback BlockStateWriter
+ * @param {string} name  block id without the namespace, e.g. "redstone_block"
+ * @param {Record<string, string>} [properties]
+ * @returns {string}
+ */
+
+/** @param {Record<string, string> | undefined} properties */
+const propertyList = (properties) =>
+  Object.entries(properties ?? {})
+    .map(([key, value]) => `${key}:"${escapeSnbtString(value)}"`)
+    .join(',');
+
+/** @type {BlockStateWriter} */
+export const compactBlockState = (name, properties) => {
+  const list = propertyList(properties);
+  return list === '' ? name : `{id:${name},properties:{${list}}}`;
+};
+
+/** @type {BlockStateWriter} */
+export const objectBlockState = (name, properties) => {
+  const list = propertyList(properties);
+  return list === '' ? `{Name:${name}}` : `{Name:${name},Properties:{${list}}}`;
+};
+
+/**
+ * The machine: a redstone-block falling block carrying an activator rail and one command block
+ * minecart per command. Profiles that share a block state syntax are created from here so they
+ * cannot drift apart by accident. Entity ids stay `id:` in every version; only block states change.
+ * @param {{ id: VersionId, channel: VersionChannel, label: string, hint: string, blockState: BlockStateWriter }} info
  * @returns {VersionProfile}
  */
-function compactBlockStateProfile({ id, channel, label, hint }) {
+function machineProfile({ id, channel, label, hint, blockState }) {
   return {
     id,
     channel,
@@ -70,7 +105,7 @@ function compactBlockStateProfile({ id, channel, label, hint }) {
 
     buildParts(commands, settings) {
       /** @type {MachinePart[]} */
-      const parts = [{ kind: 'rail', snbt: '{id:falling_block,BlockState:activator_rail}' }];
+      const parts = [{ kind: 'rail', snbt: `{id:falling_block,BlockState:${blockState('activator_rail')}}` }];
       for (const command of commands) parts.push({ kind: 'command', snbt: minecart(command) });
       if (settings.selfCleaning) {
         for (const command of CLEANUP_COMMANDS) parts.push({ kind: 'cleanup', snbt: minecart(command) });
@@ -81,10 +116,14 @@ function compactBlockStateProfile({ id, channel, label, hint }) {
     render(parts, settings) {
       const y = settings.spawnHeight === 0 ? '~' : `~${settings.spawnHeight}`;
       const passengers = parts.map((part) => part.snbt).join(',');
-      return `summon falling_block ~ ${y} ~ {BlockState:redstone_block,Passengers:[${passengers}]}`;
+      return `summon falling_block ~ ${y} ~ {BlockState:${blockState('redstone_block')},Passengers:[${passengers}]}`;
     },
   };
 }
+
+/** The 26.3+ machine, written with compact BlockState syntax (BlockState:redstone_block). */
+const compactBlockStateProfile = (/** @type {Omit<Parameters<typeof machineProfile>[0], 'blockState'>} */ info) =>
+  machineProfile({ ...info, blockState: compactBlockState });
 
 /** @type {Record<VersionId, VersionProfile>} */
 export const PROFILES = {
@@ -93,6 +132,17 @@ export const PROFILES = {
     channel: 'release',
     label: '26.3+',
     hint: 'Uses compact BlockState syntax',
+  }),
+
+  // 26.3 Snapshot 7 renamed the Block State fields (Name -> id, Properties -> properties) and added the
+  // compact form, so 26.2 writes BlockState as an object with Name (and Properties when needed).
+  // Source: the official 26.3 Snapshot 7 notes. Not tested in-game.
+  '26.2': machineProfile({
+    id: '26.2',
+    channel: 'release',
+    label: '26.2',
+    hint: 'Uses BlockState objects: {Name:…,Properties:{…}}, from before 26.3 renamed them. Not tested in game.',
+    blockState: objectBlockState,
   }),
 
   // Launcher id verified as "26.4-snapshot-4" (minecraft.net and minecraft.wiki, 2026-10-13).

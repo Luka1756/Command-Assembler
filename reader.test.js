@@ -191,3 +191,12 @@ test('merge: default mode replaces an untouched or empty script and appends to r
   assert.equal(defaultImportMode('', 'say Hello, world!', 0), 'replace');
   assert.equal(defaultImportMode('say mine', 'say Hello, world!', 1), 'append');
 });
+
+test('reader: the 26.2 output reads back the same commands as the 26.3+ output', () => {
+  const script = 'say "quoted"\nsay two';
+  for (const selfCleaning of [false, true]) {
+    const old = texts(generate(script, { version: '26.2', spawnHeight: 1, selfCleaning }).output);
+    const current = texts(generate(script, { version: '26.3+', spawnHeight: 1, selfCleaning }).output);
+    assert.deepEqual(old, current, `selfCleaning=${selfCleaning}`);
+  }
+});
