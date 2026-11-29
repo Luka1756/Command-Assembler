@@ -1,6 +1,8 @@
 // @ts-check
 import { isValidSpawnHeight } from './limits.js';
 import { EXAMPLES } from './examples.js';
+import { parseScript } from './parse.js';
+import { PROFILES } from './profiles.js';
 import { DEFAULT_SCRIPT } from './settings.js';
 import { MAX_NAME_CHARS } from './storage.js';
 import { button, createStatus, el, input, select } from './dom.js';
@@ -21,6 +23,13 @@ export function initLibrary(root, store, creationsStore, { confirmReplace, onPub
   const countCommunity = el(root, '#count-community');
   const exampleSelect = select(root, '#example-select');
   const loadButton = button(root, '#load-example');
+  const listButton = button(root, '#list-creations');
+  const dialog = /** @type {HTMLDialogElement} */ (el(root, '#creations-dialog'));
+  const dialogClose = button(root, '#creations-close');
+  const dialogSearch = input(root, '#creations-search');
+  const dialogCount = el(root, '#creations-count');
+  const dialogList = el(root, '#creations-list');
+  const dialogEmpty = el(root, '#creations-empty');
   const deleteButton = button(root, '#delete-creation');
   const publishButton = button(root, '#publish-creation');
   const description = el(root, '#example-desc');
@@ -31,38 +40,93 @@ export function initLibrary(root, store, creationsStore, { confirmReplace, onPub
 
   /** @type {'mine' | 'community'} */
   let source = 'community';
+  /** The chosen creation in My creations (the Examples list keeps its choice in the select). */
+  let selectedMine = '';
   const findCreation = (/** @type {string} */ id) => creationsStore.get(id);
+  /** The id of whatever is chosen in the current source. */
+  const currentId = () => (source === 'mine' ? selectedMine : exampleSelect.value);
 
   function fillSelect(selectedId = '') {
     exampleSelect.replaceChildren();
-    const empty = source === 'mine' && creationsStore.all().length === 0;
-    exampleSelect.add(new Option(empty ? 'No saved creations yet' : 'Choose an example…', ''));
-
-    if (source === 'community') {
-      /** @type {Map<string, HTMLOptGroupElement>} */
-      const groups = new Map();
-      for (const example of EXAMPLES) {
-        let group = groups.get(example.category);
-        if (!group) {
-          group = document.createElement('optgroup');
-          group.label = example.category;
-          groups.set(example.category, group);
-          exampleSelect.append(group);
-        }
-        group.append(new Option(example.title, example.id));
+    exampleSelect.add(new Option('Choose an example…', ''));
+    /** @type {Map<string, HTMLOptGroupElement>} */
+    const groups = new Map();
+    for (const example of EXAMPLES) {
+      let group = groups.get(example.category);
+      if (!group) {
+        group = document.createElement('optgroup');
+        group.label = example.category;
+        groups.set(example.category, group);
+        exampleSelect.append(group);
       }
-    } else {
-      for (const creation of [...creationsStore.all()].sort((a, b) => b.savedAt - a.savedAt)) {
-        exampleSelect.add(new Option(creation.structure ? `${creation.name} (3D)` : creation.name, creation.id));
-      }
+      group.append(new Option(example.title, example.id));
     }
-    exampleSelect.disabled = empty;
     exampleSelect.value = selectedId;
     if (exampleSelect.value !== selectedId) exampleSelect.value = '';
   }
 
+  /** The My creations button: says what it does, or which creation is chosen. */
+  function updateListButton() {
+    const total = creationsStore.all().length;
+    const chosen = selectedMine ? findCreation(selectedMine) : undefined;
+    listButton.disabled = total === 0;
+    listButton.textContent = total === 0 ? 'No saved creations yet' : chosen ? `${chosen.name} · change…` : 'List creations…';
+  }
+
+  /** Rows of the My creations menu, newest first, filtered by the search box. */
+  function renderDialogList() {
+    const query = dialogSearch.value.trim().toLowerCase();
+    const all = [...creationsStore.all()].sort((a, b) => b.savedAt - a.savedAt);
+    const shown = all.filter((creation) => creation.name.toLowerCase().includes(query));
+    dialogCount.textContent = query ? `${shown.length} of ${all.length}` : `${all.length} saved`;
+    dialogList.replaceChildren(
+      ...shown.map((creation) => {
+        const li = document.createElement('li');
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'creation-row';
+        row.dataset.id = creation.id;
+        row.setAttribute('aria-pressed', String(creation.id === selectedMine));
+
+        const main = document.createElement('span');
+        main.className = 'creation-main';
+        const name = document.createElement('span');
+        name.className = 'creation-name';
+        name.textContent = creation.name;
+        main.append(name);
+        if (creation.structure) {
+          const badge = document.createElement('span');
+          badge.className = 'creation-badge';
+          badge.textContent = '3D';
+          main.append(badge);
+        }
+
+        const commands = parseScript(creation.script).commands.length;
+        const meta = document.createElement('span');
+        meta.className = 'creation-meta';
+        meta.textContent = `${commands} command${commands === 1 ? '' : 's'} · ${PROFILES[creation.settings.version]?.label ?? creation.settings.version} · ${new Date(creation.savedAt).toLocaleDateString()}`;
+
+        row.append(main, meta);
+        li.append(row);
+        return li;
+      }),
+    );
+    dialogEmpty.hidden = shown.length > 0;
+    dialogEmpty.textContent = all.length === 0 ? 'No saved creations yet. Use Save current to add one.' : 'No creation matches that search.';
+  }
+
+  function openDialog() {
+    dialogSearch.value = '';
+    renderDialogList();
+    if (!dialog.open) dialog.showModal();
+    // Put the chosen row (if any) in view; otherwise start in the search box.
+    const chosen = dialogList.querySelector('[aria-pressed="true"]');
+    if (chosen) chosen.scrollIntoView({ block: 'nearest' });
+    dialogSearch.focus();
+  }
+
   function describeSelection() {
-    const id = exampleSelect.value;
+    const id = currentId();
     loadButton.disabled = !id;
     deleteButton.disabled = !id;
     publishButton.disabled = !id;
@@ -88,7 +152,13 @@ export function initLibrary(root, store, creationsStore, { confirmReplace, onPub
     mineTools.hidden = source !== 'mine';
     deleteButton.hidden = source !== 'mine';
     publishButton.hidden = source !== 'mine' || !onPublish;
-    fillSelect(selectedId);
+    exampleSelect.hidden = source === 'mine';
+    listButton.hidden = source !== 'mine';
+    loadButton.textContent = source === 'mine' ? 'Load creation' : 'Load example';
+    fillSelect(source === 'community' ? selectedId : '');
+    if (source === 'mine') selectedMine = selectedId && findCreation(selectedId) ? selectedId : findCreation(selectedMine) ? selectedMine : '';
+    updateListButton();
+    if (dialog.open) renderDialogList();
     describeSelection();
   }
 
@@ -101,8 +171,25 @@ export function initLibrary(root, store, creationsStore, { confirmReplace, onPub
   }
   exampleSelect.addEventListener('change', describeSelection);
 
+  listButton.addEventListener('click', openDialog);
+  dialogClose.addEventListener('click', () => dialog.close());
+  dialogSearch.addEventListener('input', renderDialogList);
+  // A click on the dimmed area outside the menu closes it.
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialogList.addEventListener('click', (event) => {
+    const row = /** @type {HTMLElement} */ (event.target).closest('.creation-row');
+    if (!(row instanceof HTMLElement) || !row.dataset.id) return;
+    selectedMine = row.dataset.id;
+    dialog.close();
+    updateListButton();
+    describeSelection();
+    loadButton.focus();
+  });
+
   loadButton.addEventListener('click', () => {
-    const id = exampleSelect.value;
+    const id = currentId();
     if (!id) return;
 
     if (source === 'community') {
@@ -138,12 +225,12 @@ export function initLibrary(root, store, creationsStore, { confirmReplace, onPub
   });
 
   publishButton.addEventListener('click', () => {
-    const creation = findCreation(exampleSelect.value);
+    const creation = findCreation(currentId());
     if (creation) onPublish?.(creation);
   });
 
   deleteButton.addEventListener('click', () => {
-    const creation = findCreation(exampleSelect.value);
+    const creation = findCreation(currentId());
     if (!creation) return;
     if (!window.confirm(`Delete "${creation.name}"? This cannot be undone.`)) return;
     const removed = creationsStore.remove(creation.id);
@@ -153,7 +240,7 @@ export function initLibrary(root, store, creationsStore, { confirmReplace, onPub
   });
 
   // The placer can add, rename and delete too, so keep this list in step.
-  creationsStore.subscribe(() => refresh(source === 'mine' ? exampleSelect.value : ''));
+  creationsStore.subscribe(() => refresh(source === 'mine' ? selectedMine : ''));
 
   refresh();
 

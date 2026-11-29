@@ -1960,3 +1960,112 @@ h1[tabindex='-1']:focus {
   outline-offset: -2px;
   background: var(--accent-soft);
 }
+
+/* ---------- My creations menu ---------- */
+.picker-btn {
+  justify-content: space-between;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.creations-dialog {
+  width: min(640px, calc(100vw - 24px));
+  max-height: min(80vh, 720px);
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.creations-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.creations-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.creations-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.creations-head h2 {
+  font: 600 18px/1.3 var(--font-sans);
+}
+
+.creations-tools {
+  display: grid;
+  gap: 6px;
+  padding: 14px 18px 10px;
+}
+
+.creations-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 18px 18px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.creation-row {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.creation-row:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.creation-row[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.creation-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.creation-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.creation-badge {
+  padding: 2px 6px;
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  font: 400 11px/1 var(--font-mono);
+}
+
+.creation-meta {
+  color: var(--text-muted);
+  font: 400 12px/1.4 var(--font-mono);
+}
+
+.creations-empty {
+  padding: 8px 18px 20px;
+}

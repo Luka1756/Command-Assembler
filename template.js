@@ -58,6 +58,7 @@ export const TEMPLATE = /* html */ `
           </div>
           <div class="load-row">
             <select id="example-select" aria-label="Example"></select>
+            <button type="button" class="btn picker-btn" id="list-creations" aria-haspopup="dialog" hidden>List creations…</button>
             <button type="button" class="btn" id="load-example">Load example</button>
           </div>
           <p class="hint" id="example-desc"></p>
@@ -73,6 +74,18 @@ export const TEMPLATE = /* html */ `
           </div>
           <p class="status" id="library-status" role="status"></p>
         </div>
+        <dialog class="creations-dialog" id="creations-dialog" aria-labelledby="creations-title">
+          <div class="creations-head">
+            <h2 id="creations-title">My creations</h2>
+            <button type="button" class="collapse" id="creations-close" aria-label="Close">×</button>
+          </div>
+          <div class="creations-tools">
+            <input type="search" id="creations-search" placeholder="Search by name" aria-label="Search creations" autocomplete="off" />
+            <p class="hint" id="creations-count"></p>
+          </div>
+          <ul class="creations-list" id="creations-list"></ul>
+          <p class="hint creations-empty" id="creations-empty" hidden></p>
+        </dialog>
       </section>
     </aside>
 
