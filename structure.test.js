@@ -18,6 +18,7 @@ import {
   resolveCells,
   restoreCell,
   clearAll,
+  resetBox,
   setCell,
   setProps,
   setRoleBlock,
@@ -419,4 +420,35 @@ test('clearAll removes every block and keeps size and settings', () => {
   assert.equal(countBlocks(state), 0);
   assert.equal(resolveCells(state).length, 0);
   assert.equal(state.dims.width, 4);
+});
+
+test('clearAll leaves the grid empty even after the size changes (no box comes back)', () => {
+  const placed = must(setCell(make(5, 5, 5), 2, 2, 2, 'minecraft:stone'));
+  const cleared = clearAll(placed);
+  assert.equal(countBlocks(cleared), 0);
+  const bigger = must(changeDimensions(cleared, { width: 9, height: 7, length: 9 }));
+  assert.equal(countBlocks(bigger), 0);
+  assert.equal(resolveCells(bigger).length, 0);
+  assert.equal(clearAll(cleared), cleared, 'clearing an empty grid changes nothing');
+});
+
+test('resetBox puts the starting box back and drops every edit, keeping size and block choices', () => {
+  const custom = must(setRoleBlock(make(6, 5, 6), 'floor', 'minecraft:glass'));
+  const edited = must(setCell(custom, 3, 2, 3, 'minecraft:stone'));
+  const start = createState({ width: 6, height: 5, length: 6 });
+  const back = resetBox(clearAll(edited));
+  assert.equal(back.shell, true);
+  assert.equal(back.edits.size, 0);
+  assert.equal(countBlocks(back), countBlocks(setShell(start, true)));
+  assert.equal(back.roles.floor, 'minecraft:glass', 'the chosen floor block is kept');
+  assert.equal(back.dims.width, 6);
+  assert.equal(resetBox(back), back, 'already the starting box: no change');
+  // reset also drops blocks that were placed, without clearing first
+  assert.equal(resetBox(edited).edits.size, 0);
+  assert.equal(resolveCells(resetBox(edited)).some((c) => c.custom), false);
+});
+
+test('clearAll then resetBox returns to the same box that was there before', () => {
+  const state = make(5, 4, 5);
+  assert.deepEqual(roleMap(resetBox(clearAll(state))), roleMap(state));
 });

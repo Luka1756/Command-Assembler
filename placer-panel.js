@@ -25,7 +25,7 @@ import {
   defaultProps,
   editsOutside,
   parseDimension,
-  resetEdits,
+  resetBox,
   resolveCells,
   restoreCell,
   setCell,
@@ -410,9 +410,18 @@ export function initPlacerPanel(root, store, { confirmReplace, confirmAction, on
   button(root, '#pl-clear').addEventListener('click', () => {
     const blocks = countBlocks(state());
     if (blocks === 0) return setStatus('The grid is already empty.', 'info');
-    if (!confirmAction(`Clear all? ${plural(blocks, 'block')} will be removed, including the generated boundary. You can undo this.`)) return;
+    if (!confirmAction(`Clear all? ${plural(blocks, 'block')} will be removed, including the box. Reset puts the box back, and Undo brings everything back.`)) return;
     commit(clearAll(state()));
-    setStatus('Cleared. Undo brings the blocks back.', 'ok');
+    setStatus('Cleared. Reset puts the box back; Undo brings your blocks back.', 'ok');
+  });
+
+  button(root, '#pl-reset').addEventListener('click', () => {
+    const current = state();
+    const next = resetBox(current);
+    if (next === current) return setStatus('The grid already has the starting box.', 'info');
+    if (current.edits.size > 0 && !confirmAction('Reset? The box comes back and the blocks you placed or erased are discarded. You can undo this.')) return;
+    commit(next);
+    setStatus('Back to the starting box. Undo brings your blocks back.', 'ok');
   });
 
   // Selected command block: facing, flag and command.

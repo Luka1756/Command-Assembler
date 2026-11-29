@@ -388,15 +388,26 @@ export function resetEdits(state) {
 }
 
 /**
- * Remove every block, generated and hand-placed, and keep the size and settings.
+ * Remove every block, generated and hand-placed, and keep the size and the floor / wall / ceiling block choices.
+ * The boundary is switched off and the edits are dropped, so the grid stays empty: resizing it or toggling nothing
+ * else brings a box back. `resetBox` puts the box back.
  * @param {StructureState} state
  * @returns {StructureState}
  */
 export function clearAll(state) {
-  /** @type {Map<string, string | null>} */
-  const edits = new Map();
-  for (const c of resolveCells(state)) edits.set(keyOf(c.x, c.y, c.z), null);
-  return edits.size === 0 && state.edits.size === 0 ? state : { ...state, edits, props: new Map() };
+  if (!state.shell && state.edits.size === 0 && state.props.size === 0) return state;
+  return { ...state, shell: false, edits: new Map(), props: new Map() };
+}
+
+/**
+ * Put the starting box back: the boundary on, every manual edit and command block setting dropped.
+ * Keeps the size and the floor / wall / ceiling block choices.
+ * @param {StructureState} state
+ * @returns {StructureState}
+ */
+export function resetBox(state) {
+  if (state.shell && state.edits.size === 0 && state.props.size === 0) return state;
+  return { ...state, shell: true, edits: new Map(), props: new Map() };
 }
 
 /**

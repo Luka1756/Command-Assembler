@@ -38,7 +38,8 @@ export const PLACER_TEMPLATE = /* html */ `
     <div class="pl-actions">
       <button type="button" class="btn" id="pl-controls-btn" aria-expanded="false" aria-controls="pl-controls">Controls</button>
       <button type="button" class="btn" id="pl-creations-btn" aria-expanded="false" aria-controls="pl-creations">My creations</button>
-      <button type="button" class="btn" id="pl-clear">Clear all</button>
+      <button type="button" class="btn btn-small" id="pl-clear" title="Remove every block, including the box">Clear all</button>
+      <button type="button" class="btn btn-small" id="pl-reset" title="Put the starting box back (blocks you placed are removed)">Reset</button>
       <button type="button" class="btn btn-primary" id="pl-generate">Generate command</button>
     </div>
 
