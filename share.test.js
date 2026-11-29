@@ -108,7 +108,7 @@ test('share: a setup using the 26.4 snapshot profile round-trips', () => {
 });
 
 test('share: a setup using the 26.2 profile round-trips', () => {
-  const state = { script: 'say old', settings: { version: '26.2', spawnHeight: 2, selfCleaning: false } };
+  const state = { script: 'say old', settings: { version: '1.21.5-26.2', spawnHeight: 2, selfCleaning: false } };
   const encoded = encodeSetup(state);
   assert.equal(encoded.ok, true);
   if (!encoded.ok) return;
@@ -183,7 +183,7 @@ test('compact: corrupt, truncated, wrong or hostile links fail safely with a mes
     good.payload.slice(0, 20),
     COMPACT_PREFIX + Buffer.from('not deflate data').toString('base64url'),
     make('string'), make({}), make([]), make([2, 'x']), make([3, 'x', '26.3+', 1, 1]), make([2, 5, '26.3+', 1, 1]),
-    make([2, 'x', '9.9', 1, 1]), make([2, 'x', '26.3+', -1, 1]), make([2, 'x', '26.3+', 1, 2]), make([2, 'x', '26.3+', 1.5, 1]),
+    make([2, 'x', '9.9', 1, 1]), make([2, 'x', '26.3+', -17, 1]), make([2, 'x', '26.3+', 1, 2]), make([2, 'x', '26.3+', 1.5, 1]),
     make([2, 'x'.repeat(300000), '26.3+', 1, 1]),
   ];
   for (const payload of cases) {

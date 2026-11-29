@@ -1,5 +1,12 @@
 /** Minecraft version profiles the generator can target. Only verified profiles are listed. */
-export type VersionId = '26.2' | '26.3+' | '26.4-snapshot-4';
+export type VersionId =
+  | '1.12-1.12.2'
+  | '1.13-1.18.2'
+  | '1.19-1.19.4'
+  | '1.20-1.21.4'
+  | '1.21.5-26.2'
+  | '26.3+'
+  | '26.4-snapshot-4';
 
 /** Stable release or development snapshot. */
 export type VersionChannel = 'release' | 'snapshot';
@@ -57,10 +64,19 @@ export interface GenerateResult {
 }
 
 /** A command value read from a Command field. Text is exactly as decoded, never trimmed or reformatted. */
+/** What carries a Command field: a command block minecart, or one of the three command blocks. */
+export type CommandCarrier = 'minecart' | 'command_block' | 'chain_command_block' | 'repeating_command_block';
+
 export interface ReadCommand {
   text: string;
   /** 1-based line of the field in the pasted text. */
   line: number;
+  /** What carries the command, read from the NBT around the field; null when the text does not say. */
+  carrier?: CommandCarrier | null;
+  /** The `auto` (always active) flag next to the field; null when it is not written. */
+  auto?: boolean | null;
+  /** How many nested one-commands deep the command was found (0 or absent: at the top level). */
+  depth?: number;
 }
 
 /** A skipped entry or a warning from the Command Reader. */
@@ -76,6 +92,8 @@ export interface ReadResult {
   warnings: ReadIssue[];
   /** Set when the input could not be read at all (empty or too large). */
   error: string | null;
+  /** How many nested one-commands were opened (only when that option is on). */
+  nestedSets: number;
 }
 
 export interface AppState {

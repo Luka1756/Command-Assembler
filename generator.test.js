@@ -4,7 +4,7 @@ import { escapeSnbtString } from './escape.js';
 import { parseScript } from './parse.js';
 import { generate } from './build.js';
 import { MAX_COMMAND_CHARS } from './limits.js';
-import { CHANNELS, PROFILES, PROFILE_LIST, compactBlockState, objectBlockState } from './profiles.js';
+import { CHANNELS, KNOWN_CLEANUP_COMMANDS, PROFILES, PROFILE_LIST, compactBlockState, objectBlockState } from './profiles.js';
 
 /** @type {import('./types').BuildSettings} */
 const DEFAULTS = { version: '26.3+', spawnHeight: 1, selfCleaning: true };
@@ -126,10 +126,12 @@ test('generate: self-cleaning off omits the cleanup minecarts', () => {
 test('generate: spawn height drives the summon position', () => {
   assert.ok(generate('say x', { ...DEFAULTS, spawnHeight: 0 }).output.startsWith('summon falling_block ~ ~ ~ {'));
   assert.ok(generate('say x', { ...DEFAULTS, spawnHeight: 12 }).output.startsWith('summon falling_block ~ ~12 ~ {'));
+  // WebSim allows spawning below the player, down to -16.
+  assert.ok(generate('say x', { ...DEFAULTS, spawnHeight: -16 }).output.startsWith('summon falling_block ~ ~-16 ~ {'));
 });
 
 test('generate: invalid spawn heights are rejected', () => {
-  for (const spawnHeight of [-1, 256, 1.5, Number.NaN]) {
+  for (const spawnHeight of [-17, 256, 1.5, Number.NaN]) {
     const result = generate('say x', { ...DEFAULTS, spawnHeight });
     assert.equal(result.ok, false, String(spawnHeight));
     assert.equal(result.output, '');
@@ -176,48 +178,74 @@ test('generate: output at the limit is accepted', () => {
   assert.equal(generate(`say x${filler}x`, DEFAULTS).ok, false);
 });
 
-// ---------- 26.2 profile (BlockState objects: Name / Properties) ----------
+// ---------- Older versions: BlockState objects (1.13 to 26.2) and the 1.12 legacy form ----------
 
-// 26.3 Snapshot 7 renamed Name -> id and Properties -> properties and added the compact form,
-// so 26.2 writes BlockState as {Name:...}. Entity ids stay `id`. Written from the release notes, not run in game.
-const REFERENCE_OUTPUT_26_2 =
-  'summon falling_block ~ ~1 ~ {BlockState:{Name:redstone_block},Passengers:[' +
-  '{id:falling_block,BlockState:{Name:activator_rail}},' +
+// 26.3 Snapshot 7 renamed Name -> id and Properties -> properties and added the compact form, so every version
+// before it writes BlockState as {Name:...}. Time:1 is written before 26.3. Entity ids stay `id`.
+// These strings were also compared, for every version and setting, against the WebSim tool's own generator.
+const OBJECT_STATE_RANGES = /** @type {const} */ (['1.21.5-26.2', '1.20-1.21.4', '1.19-1.19.4', '1.13-1.18.2']);
+
+const REFERENCE_OUTPUT_OBJECT_STATE =
+  'summon falling_block ~ ~1 ~ {BlockState:{Name:redstone_block},Time:1,Passengers:[' +
+  '{id:falling_block,BlockState:{Name:activator_rail},Time:1},' +
   '{id:command_block_minecart,Command:"say Hello, world!"},' +
-  '{id:command_block_minecart,Command:"setblock ~ ~1 ~ command_block{Command:\\\"fill ~ ~ ~ ~ ~-3 ~ air\\\",auto:1}"},' +
+  '{id:command_block_minecart,Command:"setblock ~ ~1 ~ command_block{Command:\\"fill ~ ~ ~ ~ ~-3 ~ air\\",auto:1}"},' +
   '{id:command_block_minecart,Command:"execute align xyz run kill @e[type=command_block_minecart,dy=0]"}]}';
 
-test('26.2: the summon writes BlockState as an object with Name, and entity ids keep `id`', () => {
-  const result = generate('say Hello, world!', { ...DEFAULTS, version: '26.2' });
+const REFERENCE_OUTPUT_1_12 =
+  'summon falling_block ~ ~1 ~ {Block:redstone_block,Time:1,Passengers:[' +
+  '{id:falling_block,Block:activator_rail,Time:1},' +
+  '{id:commandblock_minecart,Command:"say Hello, world!"},' +
+  '{id:commandblock_minecart,Command:"setblock ~ ~1 ~ command_block 0 replace {Command:\\"fill ~ ~ ~ ~ ~-3 ~ air\\",auto:1b}"},' +
+  '{id:commandblock_minecart,Command:"kill @e[type=commandblock_minecart,r=2]"}]}';
+
+for (const version of OBJECT_STATE_RANGES) {
+  test(`${version}: BlockState is an object with Name, Time:1 is written, and entity ids keep id`, () => {
+    const result = generate('say Hello, world!', { ...DEFAULTS, version });
+    assert.equal(result.ok, true);
+    assert.equal(result.profileId, version);
+    assert.equal(result.output, REFERENCE_OUTPUT_OBJECT_STATE);
+    assert.ok(!result.output.includes('BlockState:redstone_block'), 'no compact form before 26.3');
+    assert.ok(!result.output.includes('BlockState:activator_rail'), 'no compact form before 26.3');
+  });
+}
+
+test('1.12: legacy ids, Block key, numeric data and the legacy cleanup commands', () => {
+  const result = generate('say Hello, world!', { ...DEFAULTS, version: '1.12-1.12.2' });
   assert.equal(result.ok, true);
-  assert.equal(result.profileId, '26.2');
-  assert.equal(result.output, REFERENCE_OUTPUT_26_2);
-  assert.ok(!result.output.includes('BlockState:redstone_block'), 'no compact form in 26.2');
-  assert.ok(!result.output.includes('BlockState:activator_rail'), 'no compact form in 26.2');
-  assert.ok(!/\b(Name|Properties):/.test(result.output.replace(/BlockState:\{Name:/g, '')), 'Name only appears inside BlockState');
+  assert.equal(result.output, REFERENCE_OUTPUT_1_12);
+  assert.ok(!result.output.includes('command_block_minecart'), '1.12 calls it commandblock_minecart');
+  assert.ok(!result.output.includes('execute'), '1.12 has no execute align');
 });
 
-test('26.2: only the block states differ from 26.3+; the commands and cleanup are identical', () => {
-  const old = generate('say a\nsay b', { ...DEFAULTS, version: '26.2' }).output;
-  const current = generate('say a\nsay b', DEFAULTS).output;
+test('older versions: only the block state, Time and cleanup differ from 26.3+; the commands are identical', () => {
+  const current = generate('say a\nsay b', { ...DEFAULTS, selfCleaning: false }).output;
   const normalise = (/** @type {string} */ out) =>
-    out.replace('BlockState:{Name:redstone_block}', 'BS').replace('BlockState:redstone_block', 'BS')
-      .replace('BlockState:{Name:activator_rail}', 'RAIL').replace('BlockState:activator_rail', 'RAIL');
-  assert.equal(normalise(old), normalise(current));
-  assert.equal(PROFILES['26.3+'].cleanupCommands, PROFILES['26.2'].cleanupCommands);
+    out.replaceAll(',Time:1', '').replaceAll('BlockState:{Name:redstone_block}', 'BS').replaceAll('BlockState:redstone_block', 'BS')
+      .replaceAll('BlockState:{Name:activator_rail}', 'RAIL').replaceAll('BlockState:activator_rail', 'RAIL');
+  for (const version of OBJECT_STATE_RANGES) {
+    assert.equal(normalise(generate('say a\nsay b', { ...DEFAULTS, version, selfCleaning: false }).output), normalise(current), version);
+  }
 });
 
-test('26.2: respects spawn height and self-cleaning, and the 26.3+ reference output is untouched', () => {
-  const { output } = generate('say x', { version: '26.2', spawnHeight: 7, selfCleaning: false });
-  assert.ok(output.startsWith('summon falling_block ~ ~7 ~ {BlockState:{Name:redstone_block},'));
-  assert.ok(!output.includes('setblock'));
+test('older versions: spawn height and self-cleaning are respected, and the 26.3+ reference output is untouched', () => {
+  for (const version of ['1.21.5-26.2', '1.12-1.12.2']) {
+    const { output } = generate('say x', { version, spawnHeight: 7, selfCleaning: false });
+    assert.ok(output.startsWith('summon falling_block ~ ~7 ~ {'), version);
+    assert.ok(!output.includes('setblock'), version);
+  }
   assert.equal(generate('say Hello, world!', DEFAULTS).output, REFERENCE_OUTPUT);
 });
 
-test('26.2: is a release profile, listed with the releases, with a distinct label', () => {
-  assert.equal(PROFILES['26.2'].channel, 'release');
-  assert.notEqual(PROFILES['26.2'].label, PROFILES['26.3+'].label);
-  assert.equal(PROFILE_LIST[0].id, '26.3+', 'the default stays first');
+test('older versions: release profiles with distinct labels; 26.3+ stays first (the default)', () => {
+  const labels = new Set(PROFILE_LIST.map((profile) => profile.label));
+  assert.equal(labels.size, PROFILE_LIST.length, 'labels are unique');
+  for (const id of [...OBJECT_STATE_RANGES, '1.12-1.12.2']) assert.equal(PROFILES[id].channel, 'release');
+  assert.equal(PROFILE_LIST[0].id, '26.3+');
+});
+
+test('cleanup commands of every profile are recognised by the Command Reader', () => {
+  for (const profile of PROFILE_LIST) for (const command of profile.cleanupCommands) assert.ok(KNOWN_CLEANUP_COMMANDS.has(command), profile.id);
 });
 
 test('block states: Name/Properties in the object form, id/properties in the compact form', () => {

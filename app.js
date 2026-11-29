@@ -15,6 +15,7 @@ import { createRouter } from './router.js';
 import { initLibrary } from './library.js';
 import { initOutputPanel } from './output-panel.js';
 import { initReaderPanel } from './reader-panel.js';
+import { initUpdaterPanel } from './updater-panel.js';
 import { initSettingsPanel } from './settings-panel.js';
 import { TEMPLATE } from './template.js';
 
@@ -84,6 +85,7 @@ export function mountApp(root) {
     },
     confirmReplace,
   });
+  initUpdaterPanel(root);
   const reader = initReaderPanel(root, store, {
     confirmReplace,
     // Show the result of an import: bring the script into view.

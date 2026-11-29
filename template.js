@@ -25,6 +25,7 @@ export const TEMPLATE = /* html */ `
     <div class="tabs-inner">
       <button type="button" class="tab" data-target="script">Script</button>
       <button type="button" class="tab" data-target="reader">Reader</button>
+      <button type="button" class="tab" data-target="updater">Updater</button>
       <button type="button" class="tab" data-target="settings">Settings</button>
     </div>
   </nav>
@@ -114,22 +115,71 @@ export const TEMPLATE = /* html */ `
         </div>
         <div class="panel-body" id="reader-body">
           <div class="pad reader-form">
-            <p class="reader-intro">Paste text with <code>Command:"…"</code> fields. They are read in order and previewed; nothing is added until you confirm.</p>
+            <p class="reader-intro">Paste text with <code>Command:"…"</code> fields, or open a structure <code>.nbt</code> file. Everything is read in order and previewed; nothing is added until you confirm.</p>
             <details class="formats">
               <summary>Supported input</summary>
               <ul>
                 <li>Minecraft NBT text (SNBT), such as <code>{id:command_block_minecart,Command:"say hi"}</code>, including the summon commands this tool generates.</li>
+                <li>Falling command blocks, such as <code>{id:falling_block,BlockState:{Name:chain_command_block},TileEntityData:{Command:"say hi",auto:1b}}</code>, in the 26.3 compact, the 26.2 object and the 1.12 <code>Block:</code> forms.</li>
                 <li>Output of <code>/data get</code> on command blocks and command block minecarts, where the field is written <code>Command: "say hi"</code>.</li>
                 <li>JSON-style <code>{"Command":"say hi"}</code>, with double or single quotes.</li>
+                <li>Structure files (<code>.nbt</code>) saved by a structure block, gzip or raw. Every block is turned into a <code>setblock</code>.</li>
                 <li><code>Command</code> fields at any depth, with other data around them. The field name is case-sensitive.</li>
               </ul>
-              <p>Not supported: binary files (.nbt, .dat, .mcstructure), text that sits inside another quoted string, lowercase <code>command</code> fields such as click events, and commands without a <code>Command</code> field (use Import .mcfunction for those).</p>
+              <p>Minecart commands and always-active impulse blocks become plain commands. Chain blocks, repeating blocks and impulse blocks that are not always active have to stay blocks, so they become <code>setblock</code> lines laid out from the start position under Options.</p>
+              <p>Not supported: Sponge <code>.schem</code>, Litematica, Bedrock <code>.mcstructure</code> and world files, text that sits inside another quoted string, lowercase <code>command</code> fields such as click events, and commands without a <code>Command</code> field (use Import .mcfunction for those).</p>
             </details>
             <label class="label" for="reader-input">Source text</label>
             <textarea id="reader-input" class="reader-input" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder='{id:command_block_minecart,Command:"say hello"}'></textarea>
+            <details class="formats reader-options" id="reader-options">
+              <summary>Options</summary>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-title" id="reader-nested-label">Open nested one-commands</div>
+                  <p class="hint" id="reader-nested-desc">A summon inside a command is replaced by the commands inside it. Kept as a summon, a nested set starts a tick later as its own machine.</p>
+                </div>
+                <button type="button" class="switch" id="reader-nested" role="switch" aria-checked="false" aria-labelledby="reader-nested-label" aria-describedby="reader-nested-desc"><span class="switch-thumb"></span></button>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-title" id="reader-inner-label">Read Command values inside other commands</div>
+                  <p class="hint" id="reader-inner-desc">For example the command in <code>summon command_block_minecart ~ ~ ~ {Command:"…"}</code>, added after the command that holds it.</p>
+                </div>
+                <button type="button" class="switch" id="reader-inner" role="switch" aria-checked="false" aria-labelledby="reader-inner-label" aria-describedby="reader-inner-desc"><span class="switch-thumb"></span></button>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-title" id="reader-keep-label">Keep always-active impulse blocks as blocks</div>
+                  <p class="hint" id="reader-keep-desc">Off: they become plain commands, since they run once anyway.</p>
+                </div>
+                <button type="button" class="switch" id="reader-keep" role="switch" aria-checked="false" aria-labelledby="reader-keep-label" aria-describedby="reader-keep-desc"><span class="switch-thumb"></span></button>
+              </div>
+              <div class="field-grid">
+                <div class="field">
+                  <label for="reader-start">Start position for blocks</label>
+                  <input type="text" id="reader-start" value="~ ~-2 ~1" spellcheck="false" autocomplete="off" aria-describedby="reader-options-hint" />
+                </div>
+                <div class="field">
+                  <label for="reader-layout">Layout</label>
+                  <select id="reader-layout"></select>
+                </div>
+                <div class="field">
+                  <label for="reader-stack">Blocks per column</label>
+                  <input type="text" id="reader-stack" value="150" inputmode="numeric" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="reader-spacing">Column spacing</label>
+                  <input type="text" id="reader-spacing" value="1" inputmode="numeric" autocomplete="off" />
+                </div>
+              </div>
+              <p class="hint" id="reader-options-hint">Coordinates are relative to the machine (<code>~ ~-2 ~1</code>) or absolute (<code>20000 -64 ~</code>). Columns and spacing apply to the straight layout.</p>
+              <p class="field-error" id="reader-options-error" role="alert" hidden></p>
+            </details>
             <div class="reader-actions">
               <button type="button" class="btn btn-primary" id="reader-read">Read commands</button>
+              <button type="button" class="btn" id="reader-file-button">Open .nbt structure…</button>
               <button type="button" class="btn" id="reader-clear">Clear</button>
+              <input type="file" id="reader-file" accept=".nbt" hidden />
             </div>
             <p class="status" id="reader-status" role="status"></p>
           </div>
@@ -159,6 +209,43 @@ export const TEMPLATE = /* html */ `
         </div>
       </section>
 
+      <section class="panel" id="updater" aria-labelledby="updater-title">
+        <div class="panel-head">
+          <span class="panel-num" aria-hidden="true">Tool</span>
+          <h2 id="updater-title">Block state updater</h2>
+          <button type="button" class="collapse" aria-expanded="true" aria-controls="updater-body" aria-label="Collapse Block state updater">−</button>
+        </div>
+        <div class="panel-body" id="updater-body">
+          <div class="pad reader-form">
+            <p class="reader-intro">Move a command between the two block state forms. 26.3 renamed <code>Name</code> to <code>id</code> and <code>Properties</code> to <code>properties</code>, and added the compact <code>BlockState:redstone_block</code>. Only <code>BlockState</code> compounds are changed, including those inside nested layers.</p>
+            <div class="field-grid">
+              <div class="field">
+                <label for="updater-from">From</label>
+                <select id="updater-from"></select>
+              </div>
+              <div class="field">
+                <label for="updater-to">To</label>
+                <select id="updater-to"></select>
+              </div>
+            </div>
+            <label class="label" for="updater-input">Command or commands</label>
+            <textarea id="updater-input" class="reader-input" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="summon falling_block ~ ~1 ~ {BlockState:{Name:redstone_block},Passengers:[…]}"></textarea>
+            <div class="reader-actions">
+              <button type="button" class="btn btn-primary" id="updater-run">Update</button>
+              <button type="button" class="btn" id="updater-swap">Swap direction</button>
+              <button type="button" class="btn" id="updater-clear">Clear</button>
+            </div>
+            <label class="label" for="updater-output">Result</label>
+            <textarea id="updater-output" class="reader-input" rows="6" spellcheck="false" readonly></textarea>
+            <div class="reader-actions">
+              <button type="button" class="btn" id="updater-copy" disabled>Copy result</button>
+            </div>
+            <p class="status" id="updater-status" role="status"></p>
+            <p class="hint">Only the block state text changes. <code>Time:1</code>, which versions before 26.3 write, is not added or removed here; use the version picker to generate a command for another version.</p>
+          </div>
+        </div>
+      </section>
+
       <section class="panel" id="settings" aria-labelledby="settings-title">
         <div class="panel-head">
           <span class="panel-num" aria-hidden="true">02</span>
@@ -183,7 +270,7 @@ export const TEMPLATE = /* html */ `
                 <p class="field-error" id="height-error" role="alert" hidden></p>
               </div>
             </div>
-            <p class="hint version-note">Only verified versions are listed.</p>
+            <p class="hint version-note">26.3+ matches the reference output. Every other version is built from release notes and the WebSim tool, and none is tested in game.</p>
             <div class="toggle-row">
               <div>
                 <div class="toggle-title" id="self-cleaning-label">Self-cleaning</div>

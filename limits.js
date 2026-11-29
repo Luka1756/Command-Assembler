@@ -18,7 +18,7 @@ export const MAX_EDITED_COMMAND_LENGTH = 65_535;
 /** Default value of the maxCommandChainLength game rule; shown as the chain-block budget. */
 export const CHAIN_BLOCK_LIMIT = 65_536;
 
-export const SPAWN_HEIGHT_MIN = 0;
+export const SPAWN_HEIGHT_MIN = -16;
 export const SPAWN_HEIGHT_MAX = 255;
 
 /** Sanity cap for imported or shared scripts. */

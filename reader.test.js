@@ -195,8 +195,113 @@ test('merge: default mode replaces an untouched or empty script and appends to r
 test('reader: the 26.2 output reads back the same commands as the 26.3+ output', () => {
   const script = 'say "quoted"\nsay two';
   for (const selfCleaning of [false, true]) {
-    const old = texts(generate(script, { version: '26.2', spawnHeight: 1, selfCleaning }).output);
+    const old = texts(generate(script, { version: '1.21.5-26.2', spawnHeight: 1, selfCleaning }).output);
     const current = texts(generate(script, { version: '26.3+', spawnHeight: 1, selfCleaning }).output);
     assert.deepEqual(old, current, `selfCleaning=${selfCleaning}`);
   }
+});
+
+// ---------- carriers: what a Command field belongs to ----------
+
+/** @param {string} source */
+const carriers = (source) => readCommands(source).commands.map((c) => [c.carrier, c.auto]);
+
+test('carrier: a command block minecart is a minecart (1.12 spelling too)', () => {
+  assert.deepEqual(carriers('{id:command_block_minecart,Command:"say a"}'), [['minecart', null]]);
+  assert.deepEqual(carriers('{id:"minecraft:command_block_minecart",Command:"say a"}'), [['minecart', null]]);
+  assert.deepEqual(carriers('{id:commandblock_minecart,Command:"say a"}'), [['minecart', null]]);
+});
+
+test('carrier: a command block entity is its block, with its auto flag', () => {
+  assert.deepEqual(carriers('{id:"minecraft:command_block",Command:"a",auto:1b}'), [['command_block', true]]);
+  assert.deepEqual(carriers('{id:chain_command_block,Command:"a",auto:0b}'), [['chain_command_block', false]]);
+  assert.deepEqual(carriers('{id:repeating_command_block,Command:"a"}'), [['repeating_command_block', null]]);
+  assert.deepEqual(carriers('{id:command_block,Command:"a",auto:true}'), [['command_block', true]]);
+});
+
+test('carrier: falling command blocks are read in every block state form', () => {
+  // 26.2 object form
+  assert.deepEqual(carriers('{id:falling_block,BlockState:{Name:chain_command_block},TileEntityData:{Command:"a",auto:1b}}'), [['chain_command_block', true]]);
+  // 26.3 object form (id / properties)
+  assert.deepEqual(carriers('{id:falling_block,BlockState:{id:"minecraft:command_block",properties:{facing:"up"}},TileEntityData:{Command:"a"}}'), [['command_block', null]]);
+  // 26.3 compact form
+  assert.deepEqual(carriers('{id:falling_block,BlockState:chain_command_block,TileEntityData:{Command:"a",auto:0b}}'), [['chain_command_block', false]]);
+  // 1.12
+  assert.deepEqual(carriers('{id:falling_block,Block:repeating_command_block,TileEntityData:{Command:"a"}}'), [['repeating_command_block', null]]);
+});
+
+test('carrier: each command takes the carrier of its own compound, not a sibling', () => {
+  const source = '[{id:command_block_minecart,Command:"m"},{id:falling_block,BlockState:chain_command_block,TileEntityData:{Command:"c",auto:1b}},{id:command_block_minecart,Command:"n"}]';
+  assert.deepEqual(carriers(source), [['minecart', null], ['chain_command_block', true], ['minecart', null]]);
+});
+
+test('carrier: unknown when the text does not say, and unrelated ids are ignored', () => {
+  assert.deepEqual(carriers('{Command:"a"}'), [[null, null]]);
+  assert.deepEqual(carriers('Command:"a"'), [[null, null]]);
+  assert.deepEqual(carriers('{id:armor_stand,Command:"a"}'), [[null, null]]);
+});
+
+test('carrier: a generated one-command is all minecarts, in every version', () => {
+  for (const version of ['26.3+', '1.21.5-26.2', '1.12-1.12.2']) {
+    const out = generate('say a\nsay b', { version, spawnHeight: 1, selfCleaning: true }).output;
+    const read = readCommands(out).commands;
+    assert.equal(read.length, 4, version);
+    assert.ok(read.every((c) => c.carrier === 'minecart'), version);
+  }
+});
+
+// ---------- nested one-commands ----------
+
+/** A summon set whose minecarts run the given commands. */
+const layer = (/** @type {string[]} */ commands) =>
+  generate(commands.join('\n'), { version: '26.3+', spawnHeight: 1, selfCleaning: false }).output;
+
+test('nested: by default a nested summon stays one command', () => {
+  const outer = generate(layer(['say deep 1', 'say deep 2']), { version: '26.3+', spawnHeight: 1, selfCleaning: false }).output;
+  const result = readCommands(outer);
+  assert.equal(result.commands.length, 1);
+  assert.ok(result.commands[0].text.startsWith('summon falling_block'));
+  assert.equal(result.nestedSets, 0);
+});
+
+test('nested: openNested replaces the summon by the commands inside it, in order', () => {
+  const outer = generate(`say before\n${layer(['say deep 1', 'say deep 2'])}\nsay after`, { version: '26.3+', spawnHeight: 1, selfCleaning: false }).output;
+  const result = readCommands(outer, { openNested: true });
+  assert.deepEqual(result.commands.map((c) => c.text), ['say before', 'say deep 1', 'say deep 2', 'say after']);
+  assert.deepEqual(result.commands.map((c) => c.depth ?? 0), [0, 1, 1, 0]);
+  assert.equal(result.nestedSets, 1);
+  assert.ok(result.commands.every((c) => c.carrier === 'minecart'));
+});
+
+test('nested: layers inside layers are opened, and each is counted', () => {
+  const inner = layer(['say innermost']);
+  const middle = layer([inner, 'say middle']);
+  const outer = generate(middle, { version: '26.3+', spawnHeight: 1, selfCleaning: false }).output;
+  const result = readCommands(outer, { openNested: true });
+  assert.deepEqual(result.commands.map((c) => c.text), ['say innermost', 'say middle']);
+  assert.equal(result.nestedSets, 2);
+});
+
+test('nested: readInner keeps the outer command and adds Command values written inside it', () => {
+  const outer = generate('summon command_block_minecart ~ ~ ~ {Command:"say inner"}\nsay plain', { version: '26.3+', spawnHeight: 1, selfCleaning: false }).output;
+  const plain = readCommands(outer);
+  assert.deepEqual(plain.commands.map((c) => c.text), ['summon command_block_minecart ~ ~ ~ {Command:"say inner"}', 'say plain']);
+  const inner = readCommands(outer, { readInner: true });
+  assert.deepEqual(inner.commands.map((c) => c.text), ['summon command_block_minecart ~ ~ ~ {Command:"say inner"}', 'say inner', 'say plain']);
+  assert.equal(inner.nestedSets, 0);
+});
+
+test('nested: the depth guard stops runaway nesting with a warning and still returns', () => {
+  let text = layer(['say bottom']);
+  for (let i = 0; i < 15; i++) text = layer([text]);
+  const result = readCommands(text, { openNested: true });
+  assert.equal(result.error, null);
+  assert.ok(result.commands.length >= 1);
+  assert.ok(result.warnings.some((w) => /levels deep/.test(w.message)), result.warnings.map((w) => w.message).join('|'));
+});
+
+test('nested: a summon with no commands inside is kept as the command it is', () => {
+  const result = readCommands('{id:command_block_minecart,Command:"summon falling_block ~ ~1 ~ {BlockState:stone}"}', { openNested: true });
+  assert.deepEqual(result.commands.map((c) => c.text), ['summon falling_block ~ ~1 ~ {BlockState:stone}']);
+  assert.equal(result.nestedSets, 0);
 });

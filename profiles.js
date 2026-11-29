@@ -42,9 +42,6 @@ const PLACEMENT = {
     `setblock ${pos} ${block}[facing=${facing}]{Command:"${escapeSnbtString(command)}"${auto ? ',auto:1' : ''}}`,
 };
 
-/** @param {string} command */
-const minecart = (command) => `{id:command_block_minecart,Command:"${escapeSnbtString(command)}"}`;
-
 // Cleanup commands, taken from the reference output for 26.3+ (self-cleaning on).
 // The fill depth (-3) is copied from that single sample, not derived.
 const CLEANUP_FILL = 'fill ~ ~ ~ ~ ~-3 ~ air';
@@ -52,14 +49,33 @@ const CLEANUP_PLACE = `setblock ~ ~1 ~ command_block{Command:"${escapeSnbtString
 const CLEANUP_KILL = 'execute align xyz run kill @e[type=command_block_minecart,dy=0]';
 const CLEANUP_COMMANDS = [CLEANUP_PLACE, CLEANUP_KILL];
 
+// 1.12 has no `execute align`, writes block data as numbers, and calls the minecart commandblock_minecart.
+// `replace` is the old-block handling argument; 1.12 needs it before the NBT of a setblock.
+// Source: the WebSim version of this tool (cleanup commands) and the 1.12 setblock syntax. Not tested in-game.
+const LEGACY_CLEANUP_PLACE = `setblock ~ ~1 ~ command_block 0 replace {Command:"${escapeSnbtString(CLEANUP_FILL)}",auto:1b}`;
+const LEGACY_CLEANUP_KILL = 'kill @e[type=commandblock_minecart,r=2]';
+const LEGACY_CLEANUP_COMMANDS = [LEGACY_CLEANUP_PLACE, LEGACY_CLEANUP_KILL];
+
+/** 1.12 command block data values: the facing, plus 8 when conditional (conditional is not written). */
+const LEGACY_FACING = /** @type {Record<string, number>} */ ({ down: 0, up: 1, north: 2, south: 3, west: 4, east: 5 });
+
+/** @type {BlockPlacement} */
+const LEGACY_PLACEMENT = {
+  setblock: (pos, block) => `setblock ${pos} ${block}`,
+  fill: (from, to, block) => `fill ${from} ${to} ${block}`,
+  commandBlock: (pos, block, facing, command, auto) =>
+    `setblock ${pos} ${block} ${LEGACY_FACING[facing] ?? 1} replace {Command:"${escapeSnbtString(command)}"${auto ? ',auto:1b' : ''}}`,
+};
+
 /**
- * Writes a block state as SNBT. Two forms exist, depending on the version:
+ * Writes a block state as SNBT. Three forms exist, depending on the version:
  *
  *  - Compact (26.3 Snapshot 7 and later): `redstone_block` when the block has no properties, otherwise
  *    `{id:redstone_block,properties:{...}}`. In that release `Name` became `id` and `Properties`
  *    became `properties`.
- *  - Object (26.2 and earlier): `{Name:redstone_block}` or `{Name:...,Properties:{...}}`.
+ *  - Object (1.13 to 26.2): `{Name:redstone_block}` or `{Name:...,Properties:{...}}`.
  *    The compact string form is not accepted there.
+ *  - Plain (1.12): the block id alone, under a `Block` key; block data is not written.
  *
  * Property values are written as strings, as block states store them. The machine's blocks
  * (redstone_block, activator_rail) are used in their default state, so no properties are emitted today.
@@ -87,28 +103,59 @@ export const objectBlockState = (name, properties) => {
   return list === '' ? `{Name:${name}}` : `{Name:${name},Properties:{${list}}}`;
 };
 
+/** @type {BlockStateWriter} */
+const plainBlockState = (name) => name;
+
+/**
+ * @typedef {object} MachineInfo
+ * @property {VersionId} id
+ * @property {VersionChannel} channel
+ * @property {string} label
+ * @property {string} hint
+ * @property {BlockStateWriter} blockState
+ * @property {string} [stateKey]  the falling block's block field: `BlockState` (default) or `Block` (1.12)
+ * @property {string} [minecartId]  `command_block_minecart` (default) or `commandblock_minecart` (1.12)
+ * @property {boolean} [time]  write `Time:1` on the falling blocks (every version before 26.3)
+ * @property {string[]} [cleanupCommands]
+ * @property {BlockPlacement} [placement]
+ */
+
 /**
  * The machine: a redstone-block falling block carrying an activator rail and one command block
- * minecart per command. Profiles that share a block state syntax are created from here so they
- * cannot drift apart by accident. Entity ids stay `id:` in every version; only block states change.
- * @param {{ id: VersionId, channel: VersionChannel, label: string, hint: string, blockState: BlockStateWriter }} info
+ * minecart per command. Profiles are created from here so they cannot drift apart by accident.
+ * Entity ids stay `id:` in every version; only the block state, minecart name, Time and cleanup change.
+ * @param {MachineInfo} info
  * @returns {VersionProfile}
  */
-function machineProfile({ id, channel, label, hint, blockState }) {
+function machineProfile({
+  id,
+  channel,
+  label,
+  hint,
+  blockState,
+  stateKey = 'BlockState',
+  minecartId = 'command_block_minecart',
+  time = false,
+  cleanupCommands = CLEANUP_COMMANDS,
+  placement = PLACEMENT,
+}) {
+  const timeTag = time ? ',Time:1' : '';
+  /** @param {string} command */
+  const minecart = (command) => `{id:${minecartId},Command:"${escapeSnbtString(command)}"}`;
   return {
     id,
     channel,
     label,
     hint,
-    cleanupCommands: CLEANUP_COMMANDS,
-    placement: PLACEMENT,
+    cleanupCommands,
+    placement,
 
     buildParts(commands, settings) {
       /** @type {MachinePart[]} */
-      const parts = [{ kind: 'rail', snbt: `{id:falling_block,BlockState:${blockState('activator_rail')}}` }];
+      const parts = [{ kind: 'rail', snbt: `{id:falling_block,${stateKey}:${blockState('activator_rail')}${timeTag}}` }];
       for (const command of commands) parts.push({ kind: 'command', snbt: minecart(command) });
       if (settings.selfCleaning) {
-        for (const command of CLEANUP_COMMANDS) parts.push({ kind: 'cleanup', snbt: minecart(command) });
+        for (const command of cleanupCommands) parts.push({ kind: 'cleanup', snbt: minecart(command) });
       }
       return parts;
     },
@@ -116,13 +163,24 @@ function machineProfile({ id, channel, label, hint, blockState }) {
     render(parts, settings) {
       const y = settings.spawnHeight === 0 ? '~' : `~${settings.spawnHeight}`;
       const passengers = parts.map((part) => part.snbt).join(',');
-      return `summon falling_block ~ ${y} ~ {BlockState:${blockState('redstone_block')},Passengers:[${passengers}]}`;
+      return `summon falling_block ~ ${y} ~ {${stateKey}:${blockState('redstone_block')}${timeTag},Passengers:[${passengers}]}`;
     },
   };
 }
 
+/** The 1.13 to 26.2 machine: BlockState objects and Time:1. */
+const objectStateProfile = (/** @type {Pick<MachineInfo, 'id' | 'label'>} */ { id, label }) =>
+  machineProfile({
+    id,
+    channel: 'release',
+    label,
+    hint: 'Uses BlockState objects ({Name:…}) and Time:1',
+    blockState: objectBlockState,
+    time: true,
+  });
+
 /** The 26.3+ machine, written with compact BlockState syntax (BlockState:redstone_block). */
-const compactBlockStateProfile = (/** @type {Omit<Parameters<typeof machineProfile>[0], 'blockState'>} */ info) =>
+const compactBlockStateProfile = (/** @type {Omit<MachineInfo, 'blockState'>} */ info) =>
   machineProfile({ ...info, blockState: compactBlockState });
 
 /** @type {Record<VersionId, VersionProfile>} */
@@ -134,15 +192,26 @@ export const PROFILES = {
     hint: 'Uses compact BlockState syntax',
   }),
 
-  // 26.3 Snapshot 7 renamed the Block State fields (Name -> id, Properties -> properties) and added the
-  // compact form, so 26.2 writes BlockState as an object with Name (and Properties when needed).
-  // Source: the official 26.3 Snapshot 7 notes. Not tested in-game.
-  '26.2': machineProfile({
-    id: '26.2',
+  // The ranges below come from the WebSim version of this tool. It writes the same machine for all of
+  // 1.13 to 26.2: BlockState objects with Name, and Time:1 (26.3 dropped the need for it). The object form
+  // (Name / Properties) is confirmed by the 26.3 Snapshot 7 notes, which renamed those fields. The ranges are
+  // kept separate so the picker matches the versions people know. None of them is tested in-game here.
+  '1.21.5-26.2': objectStateProfile({ id: '1.21.5-26.2', label: '1.21.5–26.2' }),
+  '1.20-1.21.4': objectStateProfile({ id: '1.20-1.21.4', label: '1.20–1.21.4' }),
+  '1.19-1.19.4': objectStateProfile({ id: '1.19-1.19.4', label: '1.19–1.19.4' }),
+  '1.13-1.18.2': objectStateProfile({ id: '1.13-1.18.2', label: '1.13–1.18.2' }),
+
+  '1.12-1.12.2': machineProfile({
+    id: '1.12-1.12.2',
     channel: 'release',
-    label: '26.2',
-    hint: 'Uses BlockState objects: {Name:…,Properties:{…}}, from before 26.3 renamed them. Not tested in game.',
-    blockState: objectBlockState,
+    label: '1.12–1.12.2',
+    hint: 'Uses the 1.12 names (commandblock_minecart, Block) and numeric block data. Not tested in game.',
+    blockState: plainBlockState,
+    stateKey: 'Block',
+    minecartId: 'commandblock_minecart',
+    time: true,
+    cleanupCommands: LEGACY_CLEANUP_COMMANDS,
+    placement: LEGACY_PLACEMENT,
   }),
 
   // Launcher id verified as "26.4-snapshot-4" (minecraft.net and minecraft.wiki, 2026-10-13).

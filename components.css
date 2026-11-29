@@ -1945,3 +1945,18 @@ a.btn.is-disabled {
 h1[tabindex='-1']:focus {
   outline: none;
 }
+
+/* Command reader options, and the highlight while a structure file is dragged over the panel. */
+.reader-options > :not(summary) {
+  margin-top: 12px;
+}
+
+.reader-options .toggle-row {
+  padding: 0;
+}
+
+#reader.is-file-dragging {
+  outline: 2px dashed var(--accent-line);
+  outline-offset: -2px;
+  background: var(--accent-soft);
+}
