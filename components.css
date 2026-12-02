@@ -525,10 +525,12 @@ input[aria-invalid='true'] {
 }
 
 .gutter {
-  min-width: 56px;
-  padding: 16px 12px 40px 16px;
+  /* Numbers read "1.", "2." and sit right against the commands: a narrow gutter, no gap beyond a few pixels. */
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  padding: 16px 3px 40px 16px;
   overflow: hidden;
-  border-right: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-faint);
   font: 400 14px/24px var(--font-mono); /* line height must match LINE_HEIGHT in editor.js */
@@ -540,9 +542,79 @@ input[aria-invalid='true'] {
   color: var(--danger);
 }
 
+.gutter .is-selectable {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.gutter .is-selectable:hover {
+  color: var(--accent);
+}
+
+.gutter .is-selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Tint behind each chosen line of the script (it shows through the transparent textarea). */
+.row-bands {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.row-bands > div {
+  position: relative;
+}
+
+.row-bands > div > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--accent-soft);
+}
+
+.tool-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: 400 12px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+}
+
+.tool-btn:hover,
+.tool-btn[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.rows-drawer {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.rows-drawer[hidden] {
+  display: none;
+}
+
+@media (min-width: 760px) {
+  .rows-drawer .field-grid {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+}
+
 /* Textarea and its hidden measuring twin share identical text metrics. */
 .code-metrics {
-  padding: 16px;
+  padding: 16px 16px 16px 5px;
   font: 400 14px/24px var(--font-mono);
   letter-spacing: 0;
   tab-size: 2;
@@ -556,6 +628,8 @@ input[aria-invalid='true'] {
 }
 
 .code {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
@@ -576,7 +650,7 @@ input[aria-invalid='true'] {
   position: absolute;
   top: 0;
   left: 0;
-  padding: 0 16px;
+  padding: 0 16px 0 5px;
   visibility: hidden;
   pointer-events: none;
 }

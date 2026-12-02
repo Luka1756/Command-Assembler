@@ -104,9 +104,36 @@ export const TEMPLATE = /* html */ `
               <span class="label">Wrap</span>
               <select id="wrap" class="compact"><option value="off">Off</option><option value="on">On</option></select>
             </label>
+            <button type="button" class="tool-btn" id="select-rows" aria-pressed="false" aria-controls="rows-drawer">Select rows</button>
             <span class="keys"><kbd>Ctrl</kbd> <span aria-hidden="true">+</span> <kbd>Enter</kbd> to generate</span>
           </div>
+          <div class="rows-drawer" id="rows-drawer" hidden>
+            <p class="hint" id="rows-summary">Click row numbers to choose rows (Shift-click for a range), or type them below.</p>
+            <div class="field-grid">
+              <div class="field">
+                <label for="rows-input">Rows</label>
+                <input type="text" id="rows-input" placeholder="1-5, 8" spellcheck="false" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="rows-shape">Shape</label>
+                <select id="rows-shape"></select>
+              </div>
+              <div class="field">
+                <label for="rows-start">Start position</label>
+                <input type="text" id="rows-start" value="~ ~-2 ~1" spellcheck="false" autocomplete="off" aria-describedby="rows-hint" />
+              </div>
+            </div>
+            <p class="hint" id="rows-hint">The first chosen row becomes a repeating command block and the other chosen rows chain command blocks, all always active. They are placed from the start position, and the rows you did not choose stay as they are.</p>
+            <div class="reader-actions">
+              <button type="button" class="btn btn-primary" id="rows-apply">Make command blocks</button>
+              <button type="button" class="btn btn-small" id="rows-all">Select all</button>
+              <button type="button" class="btn btn-small" id="rows-none">Clear selection</button>
+              <button type="button" class="btn btn-small" id="rows-undo" hidden>Undo</button>
+            </div>
+            <p class="field-error" id="rows-error" role="alert" hidden></p>
+          </div>
           <div class="editor">
+            <div class="row-bands" id="row-bands" aria-hidden="true"><div id="row-bands-inner"></div></div>
             <div class="gutter" id="gutter" aria-hidden="true"></div>
             <textarea id="code" class="code code-metrics" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Command script, one command per line"></textarea>
             <div class="mirror code-metrics" id="mirror" aria-hidden="true"></div>

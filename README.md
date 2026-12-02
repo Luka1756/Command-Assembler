@@ -93,6 +93,10 @@ The version picker groups profiles by channel, and the selected profile is the o
 - The chain-block counter shows `N / 65,536` (the default `maxCommandChainLength`). `N` is counted from the generated structure; this machine uses none, so it is `0`.
 - Spawn height accepts whole numbers from -16 to 255. Negative values spawn the machine below the player; the WebSim tool allows -16 to 64, and the upper bound here stays at 255 (my choice; the reference does not state any).
 
+### Turning rows into command blocks
+
+Press **Select rows** above the script, then click row numbers (Shift-click for a range) or type them (`1-5, 8`). The first chosen row becomes a repeating command block and every other chosen row a chain command block, all always active, written as `setblock` lines from the start position (default `~ ~-2 ~1`, in the syntax of the selected version). Rows you did not choose stay as they are. **Shape** is *Straight chain* (a line running east), *Square* or *Cube* (a snaking path in which each block faces the next). Blank and comment rows cannot be chosen. **Undo** restores the script until you edit it. A warning appears when blocks would sit in the column Self-cleaning clears. The chosen rows are dropped if lines are added or removed, since the numbers would no longer point at the same commands. Not tested in game.
+
 ### Command Reader
 
 The **Reader** tab pulls commands out of pasted text or a structure file and imports them into the script.
