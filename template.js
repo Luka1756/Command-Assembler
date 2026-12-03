@@ -105,10 +105,13 @@ export const TEMPLATE = /* html */ `
               <select id="wrap" class="compact"><option value="off">Off</option><option value="on">On</option></select>
             </label>
             <button type="button" class="tool-btn" id="select-rows" aria-pressed="false" aria-controls="rows-drawer">Select rows</button>
+            <button type="button" class="tool-btn" id="find-toggle" aria-pressed="false" aria-controls="find-drawer" title="Find and replace (Ctrl+F in the script)">Find</button>
+            <button type="button" class="tool-btn" id="script-undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+            <button type="button" class="tool-btn" id="script-redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)" disabled>Redo</button>
             <span class="keys"><kbd>Ctrl</kbd> <span aria-hidden="true">+</span> <kbd>Enter</kbd> to generate</span>
           </div>
           <div class="rows-drawer" id="rows-drawer" hidden>
-            <p class="hint" id="rows-summary">Click row numbers to choose rows (Shift-click for a range), or type them below.</p>
+            <p class="hint" id="rows-summary">Click row numbers to choose rows, drag across them to choose many, Shift-click for a range, or type them below.</p>
             <div class="field-grid">
               <div class="field">
                 <label for="rows-input">Rows</label>
@@ -128,9 +131,33 @@ export const TEMPLATE = /* html */ `
               <button type="button" class="btn btn-primary" id="rows-apply">Make command blocks</button>
               <button type="button" class="btn btn-small" id="rows-all">Select all</button>
               <button type="button" class="btn btn-small" id="rows-none">Clear selection</button>
-              <button type="button" class="btn btn-small" id="rows-undo" hidden>Undo</button>
             </div>
             <p class="field-error" id="rows-error" role="alert" hidden></p>
+          </div>
+          <div class="find-drawer" id="find-drawer" hidden>
+            <div class="field-grid">
+              <div class="field">
+                <label for="find-input">Find</label>
+                <input type="text" id="find-input" spellcheck="false" autocomplete="off" aria-describedby="find-count" />
+              </div>
+              <div class="field">
+                <label for="replace-input">Replace with</label>
+                <input type="text" id="replace-input" spellcheck="false" autocomplete="off" />
+              </div>
+            </div>
+            <div class="find-options">
+              <button type="button" class="tool-btn" id="find-case" aria-pressed="false">Match case</button>
+              <button type="button" class="tool-btn" id="find-word" aria-pressed="false">Whole word</button>
+              <button type="button" class="tool-btn" id="find-regex" aria-pressed="false">Regular expression</button>
+            </div>
+            <div class="reader-actions">
+              <button type="button" class="btn btn-small" id="find-prev">Previous</button>
+              <button type="button" class="btn btn-small" id="find-next">Next</button>
+              <button type="button" class="btn btn-small" id="replace-one">Replace</button>
+              <button type="button" class="btn btn-small" id="replace-all">Replace all</button>
+            </div>
+            <p class="hint" id="find-count" role="status"></p>
+            <p class="field-error" id="find-error" role="alert" hidden></p>
           </div>
           <div class="editor">
             <div class="row-bands" id="row-bands" aria-hidden="true"><div id="row-bands-inner"></div></div>

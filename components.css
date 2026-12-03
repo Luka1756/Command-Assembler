@@ -551,6 +551,10 @@ input[aria-invalid='true'] {
   color: var(--accent);
 }
 
+.gutter.is-selecting {
+  touch-action: none; /* a finger dragging across the numbers chooses rows instead of scrolling */
+}
+
 .gutter .is-selected {
   background: var(--accent-soft);
   color: var(--accent);
@@ -574,7 +578,19 @@ input[aria-invalid='true'] {
   position: absolute;
   left: 0;
   right: 0;
+}
+
+.row-bands .select-band {
   background: var(--accent-soft);
+}
+
+/* Lines that hold a match of the search; the line of the selected match is stronger. */
+.row-bands .find-band {
+  background: rgba(120, 170, 255, 0.1);
+}
+
+.row-bands .find-band.is-current {
+  background: rgba(120, 170, 255, 0.24);
 }
 
 .tool-btn {
@@ -594,7 +610,8 @@ input[aria-invalid='true'] {
   color: var(--accent);
 }
 
-.rows-drawer {
+.rows-drawer,
+.find-drawer {
   display: grid;
   gap: 12px;
   padding: 14px 16px;
@@ -602,12 +619,29 @@ input[aria-invalid='true'] {
   background: var(--surface);
 }
 
-.rows-drawer[hidden] {
+.rows-drawer[hidden],
+.find-drawer[hidden] {
   display: none;
 }
 
+.find-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tool-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tool-btn:disabled:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
 @media (min-width: 760px) {
-  .rows-drawer .field-grid {
+  #rows-drawer .field-grid {
     grid-template-columns: 1fr 1fr 1fr;
   }
 }
